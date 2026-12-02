@@ -1,5 +1,10 @@
 # 小说网页 → EPUB
 
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
+![Output: EPUB](https://img.shields.io/badge/Output-EPUB-EA4A2C?style=flat-square)
+![Last commit](https://img.shields.io/github/last-commit/DEV98918/Web2Epub?style=flat-square)
+
 一个本地运行的小工具：给它一个小说目录页，它识别章节、让你挑章节并改名，然后生成带目录的 EPUB。
 
 界面流程参考 Chrome 插件 **Web2Ebook**（抓取页面目录 → 预览/删减章节 → 生成带导航的电子书），
@@ -7,6 +12,8 @@
 区别是：输出从 TXT 升级为 EPUB，并补了一层网页界面。
 
 ## 快速开始
+
+需要 Python 3.10+。
 
 ```bash
 cd webnovel-epub
@@ -108,3 +115,8 @@ webnovel-epub/
 ├── output/                   生成的 EPUB
 └── tests/                    本地 mock 站 + 端到端测试
 ```
+
+## License
+
+[MIT](LICENSE) © 2026 DEV98918
+
