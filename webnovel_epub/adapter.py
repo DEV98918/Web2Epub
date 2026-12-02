@@ -9,6 +9,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -72,6 +74,33 @@ DROP_SELECTORS = (
     ".breadcrumb", ".crumbs", ".hidden", "[style*='display:none']",
     "[style*='display: none']", ".tips", ".recommend", ".related",
     ".cookie-banner", ".newsletter", ".modal", ".popup",
+    "[class*='bread']", "[class*='crumb']", "[id*='bread']", "[id*='crumb']",
+    ".location", ".position", ".current-position", ".path-nav",
+)
+
+# 面包屑 / 分页标记 / 重复章节标题：常与正文同处一个容器，需按文本特征清除
+BREADCRUMB_RE = re.compile(r"^[^>›»≫，。！？；：\n]{1,20}\s*[>›»≫]\s*[^>›»≫\n]{1,80}$")
+PAGE_MARKER_RE = re.compile(
+    r"^[>›»≫]?\s*(?:第\s*[0-9零〇一二两三四五六七八九十百千万]+\s*[章节回卷部篇]?)?"
+    r"[^，。！？；：\n]{0,40}[（(]\s*\d+\s*/\s*\d+\s*[)）]\s*$"
+)
+SENTENCE_END_RE = re.compile(r"[。！？，；：]")
+
+# 章节末尾的推荐区标题。后面常接一排书卡（封面图 + 书名链接），
+# 纯文字模式会压成一行书名串，图文模式会把封面一起塞进 EPUB。
+RELATED_HEADING_RE = re.compile(
+    r"^\s*(?:"
+    r"相关小说|相关推荐|相关作品|相关阅读|相关书籍|相关链接|"
+    r"猜你喜欢|你可能喜欢|大家都在看|热门推荐|推荐阅读|推荐小说|"
+    r"更多小说|延伸阅读|书友还喜欢|看了还看|同类推荐|"
+    r"Related(?:\s+(?:Novels?|Books?|Stories|Posts|Titles))?|"
+    r"You\s+may\s+also\s+like|Recommended(?:\s+(?:Reading|Books?|Stories|Titles))?|"
+    r"Similar\s+(?:Books?|Stories|Novels?|Titles)|More\s+like\s+this|Recommendations"
+    r")"
+    r"(?:\s*[（(]\s*\d+\s*[)）])?"
+    r"(?:\s*(?:全部|更多|推荐|阅读|查看全部|All))?"
+    r"\s*[>›»]?\s*$",
+    re.IGNORECASE,
 )
 
 NEXT_PAGE_WORDS = frozenset(("下一页", "下一頁", "下页", "下頁", "后一页", "后頁", "Next", "Next Page", "›", "»"))
@@ -158,6 +187,64 @@ def is_ad_line(line: str) -> bool:
     return False
 
 
+def is_non_body_line(line: str) -> bool:
+    """判断是否为面包屑、分页标记、重复章节标题等非正文行。"""
+    if is_ad_line(line):
+        return True
+    if BREADCRUMB_RE.match(line) or PAGE_MARKER_RE.match(line):
+        return True
+    if line[0] in ">›»≫" and len(line) <= 120:
+        return True
+    # 正文开头重复的章节标题：EPUB 会自行加 <h1>，这里重名只会显得啰嗦
+    if CHAPTER_TITLE_RE.match(line) and len(line) <= 60 and not SENTENCE_END_RE.search(line):
+        return True
+    return False
+
+
+def is_related_heading(text: str) -> bool:
+    """是否为推荐区标题（相关小说 / 猜你喜欢 / You may also like 等）。"""
+    return bool(text and len(text.strip()) <= 40 and RELATED_HEADING_RE.match(text.strip()))
+
+
+def strip_related_sections(container: Tag) -> None:
+    """删除容器内的章节末尾推荐区（标题 + 书卡链接/封面）。
+
+    这类区块常和正文同处一个 div，但既不是 nav/aside，也不会用
+    .related 之类可预测的类名，只能靠标题语义 + 链接/图片密度识别。
+    只删除最外层命中节点，避免嵌套容器重复处理。
+    """
+    candidates: list[Tag] = []
+    for tag in container.find_all(("div", "section", "ul", "ol", "aside", "article")):
+        text = tag.get_text(" ", strip=True)
+        if not text or len(text) > 1500:
+            continue
+        links = tag.find_all("a", href=True)
+        images = tag.find_all("img")
+        has_heading = is_related_heading(text)
+        if not has_heading:
+            for child in tag.find_all(("h1", "h2", "h3", "h4", "h5", "div", "span", "p", "strong", "b")):
+                if is_related_heading(child.get_text(" ", strip=True)):
+                    has_heading = True
+                    break
+        if has_heading:
+            # 书名也可能不是链接而是纯文本（如截图里的书名串），短区块一并删
+            if len(links) >= 2 or len(images) >= 1 or len(text) <= 300:
+                candidates.append(tag)
+        elif len(links) >= 4 and len(text) <= 600:
+            # 兜底：没有标题词，但明显是链接农场（书名 + 书名的短链接堆）
+            link_len = sum(len(a.get_text(strip=True)) for a in links)
+            if link_len / max(len(text), 1) >= 0.6:
+                candidates.append(tag)
+
+    if not candidates:
+        return
+    ids = {id(tag) for tag in candidates}
+    for tag in candidates:
+        if any(id(parent) in ids for parent in tag.parents):
+            continue  # 父节点已命中，子节点无需再处理
+        tag.decompose()
+
+
 def clean_content(raw_text: str) -> str:
     text = normalize_text(raw_text)
     text = re.sub(r"function\s+\w+\s*\([^)]*\)\s*\{[^{}]*\}\s*", "\n", text)
@@ -169,7 +256,14 @@ def clean_content(raw_text: str) -> str:
         if not line:
             continue
         line = re.sub(r"[ \t]{2,}", " ", line)
-        if is_ad_line(line):
+        if is_related_heading(line):
+            # 推荐区在章末，标题之后全是书卡，直接截断
+            break
+        if is_non_body_line(line):
+            # 面包屑前常有一行孤立的站点栏目名（如「作家手册」），一并丢掉
+            if (lines and len(lines) <= 6 and len(lines[-1]) <= 20
+                    and not SENTENCE_END_RE.search(lines[-1])):
+                lines.pop()
             continue
         line = INLINE_URL_RE.sub("", line).strip()
         if line:
@@ -208,13 +302,35 @@ def _anchor_text(a: Tag) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _encoded_link(a: Tag) -> str | None:
+    """部分站点把真实链接藏在 data-* 的 Base64 里，href 只是 javascript:void(0)。"""
+    for key, value in a.attrs.items():
+        if not key.lower().startswith("data-") or not isinstance(value, str):
+            continue
+        raw = value.strip()
+        if not raw or len(raw) > 1000:
+            continue
+        try:
+            decoded = base64.b64decode(raw + "=" * (-len(raw) % 4), validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            continue
+        decoded = decoded.strip()
+        if decoded.startswith(("http://", "https://", "/", "./", "../")):
+            return decoded
+    return None
+
+
 def _link_candidates(scope: Tag, base_url: str, host: str) -> list[TocEntry]:
     entries: list[TocEntry] = []
     for order, a in enumerate(scope.find_all("a", href=True)):
         href = (a.get("href") or "").strip()
-        if not href or href.startswith(("javascript:", "#", "mailto:", "tel:", "data:")):
-            continue
-        url = urljoin(base_url, href)
+        if href and not href.startswith(("javascript:", "#", "mailto:", "tel:", "data:")):
+            url = urljoin(base_url, href)
+        else:
+            encoded = _encoded_link(a)
+            if not encoded:
+                continue
+            url = urljoin(base_url, encoded)
         if urlsplit(url).netloc.lower() != host:
             continue
         title = _anchor_text(a)
@@ -329,11 +445,13 @@ def extract_text(soup: BeautifulSoup) -> str:
     if node is not None:
         stripped = deepcopy(node)
         strip_boilerplate(stripped)
+        strip_related_sections(stripped)
         text = clean_content(block_text(stripped))
         if len(text) >= 8:
             return text
     body = deepcopy(soup.body or soup)
     strip_boilerplate(body)
+    strip_related_sections(body)
     text = clean_content(block_text(body))
     lines = [line for line in text.split("\n") if len(line) >= 4]
     joined = "\n".join(lines)
@@ -358,6 +476,18 @@ def sanitize_rich(node: Tag, page_url: str) -> tuple[str, list[str]]:
         tag.decompose()
     for selector in DROP_SELECTORS:
         for tag in clone.select(selector):
+            tag.decompose()
+    strip_related_sections(clone)
+
+    # 面包屑 / 分页标记 / 重复章节标题常与正文同容器，按文本特征就地删除
+    for tag in list(clone.find_all(("p", "div", "h1", "h2", "h3", "li", "blockquote", "span"))):
+        text = tag.get_text(" ", strip=True)
+        if not text or len(text) > 120 or tag.find("img"):
+            continue
+        if text.startswith((">", "›", "»")) or BREADCRUMB_RE.match(text) or PAGE_MARKER_RE.match(text):
+            tag.decompose()
+        elif (tag.name in ("h1", "h2") and len(text) <= 60
+              and CHAPTER_TITLE_RE.match(text) and not SENTENCE_END_RE.search(text)):
             tag.decompose()
 
     # 去掉导航性质的链接，保留文字

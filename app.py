@@ -11,6 +11,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, render_template, request, send_file
 
+from webnovel_epub import __version__
 from webnovel_epub.engine import Engine
 from webnovel_epub.fetcher import FetchError, Fetcher
 
@@ -71,7 +72,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return jsonify({"ok": True, "version": "1.0.0"})
+    return jsonify({"ok": True, "version": __version__})
 
 
 @app.post("/api/parse")

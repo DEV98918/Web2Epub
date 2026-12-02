@@ -54,10 +54,11 @@ def roman_to_int(text: str) -> int | None:
 
 
 def chapter_number(title: str) -> int | None:
-    m = re.search(r"第\s*([0-9零〇一二两三四五六七八九十百千万]+)\s*[章节回卷部篇]", title)
+    # 卷/部/篇是分卷标记，不是章号（如「第二卷总结感言」不能排成第 2 章）
+    m = re.search(r"第\s*([0-9零〇一二两三四五六七八九十百千万]+)\s*[章节回]", title)
     if m:
         return chinese_to_int(m.group(1))
-    m = re.search(r"\b(?:Chapter|Ch\.?|Part|Volume|Vol\.?|Episode|Section|Act)\s*#?\s*([0-9]+|[IVXLCDM]+)\b", title, re.I)
+    m = re.search(r"\b(?:Chapter|Ch\.?|Part|Episode|Section|Act)\s*#?\s*([0-9]+|[IVXLCDM]+)\b", title, re.I)
     if m:
         token = m.group(1)
         return int(token) if token.isdigit() else roman_to_int(token)
@@ -171,9 +172,27 @@ class Engine:
                 "或该站需要登录 / 启用了反爬。"
             )
 
-        def sort_key(item: tuple[int, dict]) -> tuple:
-            position, group = item
-            return (0, position) if group["number"] is None else (1, group["number"], position)
+        # 无章号的条目（分卷总结、番外等）按源码顺序夹在相邻章之间，
+        # 不能像旧逻辑那样统一排到最前面，也不能硬当成章号。
+        numbers = [group["number"] for group in ordered]
+        sort_keys: list[tuple[float, int]] = []
+        last_number: float | None = None
+        for position, group in enumerate(ordered):
+            number = group["number"]
+            if number is not None:
+                key = float(number)
+                last_number = key
+            else:
+                following = next((n for n in numbers[position + 1:] if n is not None), None)
+                if last_number is not None and following is not None:
+                    key = last_number + (following - last_number) / 2
+                elif last_number is not None:
+                    key = last_number + 0.5
+                elif following is not None:
+                    key = following - 0.5
+                else:
+                    key = float(position)
+            sort_keys.append((key, position))
 
         chapters = [
             Chapter(
@@ -182,7 +201,9 @@ class Engine:
                 number=group["number"],
                 order=index,
             )
-            for index, (_, group) in enumerate(sorted(enumerate(ordered), key=sort_key), 1)
+            for index, (position, group) in enumerate(
+                sorted(enumerate(ordered), key=lambda item: sort_keys[item[0]]), 1
+            )
         ]
 
         return ParseResult(

@@ -41,6 +41,7 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(chapter_number("Chapter 3 The End"), 3)
         self.assertEqual(chapter_number("Chapter IV Revenge"), 4)
         self.assertIsNone(chapter_number("正文"))
+        self.assertIsNone(chapter_number("第二卷总结感言&国庆请假"))
 
     def test_parse_toc(self) -> None:
         result = self.engine.parse(SITE.base_url + "/index.html")
@@ -50,6 +51,17 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(result.chapters[2].title, "Chapter 3 The End")
         self.assertEqual(result.author, "测试作者")
         self.assertTrue(result.title)
+
+    def test_encoded_toc_link_and_volume_order(self) -> None:
+        result = self.engine.parse(SITE.base_url + "/encoded-index.html")
+        titles = [c.title for c in result.chapters]
+        self.assertEqual(len(result.chapters), 4, titles)
+        self.assertEqual(titles[0], "第1章 甲")
+        self.assertIn("第二卷总结感言", titles[1])  # 分卷总结夹在相邻章之间
+        self.assertEqual(titles[2], "第2章 乙")  # data-enc 里的链接被还原
+        self.assertEqual(result.chapters[2].urls, [SITE.base_url + "/ch2-2.html"])
+        self.assertEqual(titles[3], "第3章 丙")
+        self.assertIsNone(result.chapters[1].number)
 
     def test_build_plain_epub(self) -> None:
         parsed = self.engine.parse(SITE.base_url + "/index.html")
@@ -78,6 +90,12 @@ class TestE2E(unittest.TestCase):
                 self.assertIn("这是第一段的正文内容", text)
                 self.assertIn("发展篇的第二页正文内容", text)  # 多页拼接
                 self.assertNotIn("请记住本站域名", text)  # 广告过滤
+                self.assertNotIn("作家手册", text)  # 面包屑
+                self.assertNotIn("（1 / 2）", text)  # 分页标记
+                self.assertNotIn("（2 / 2）", text)
+                for noise in ("相关小说", "推荐书甲", "推荐书乙", "You may also like", "EnglishRecBook"):
+                    self.assertNotIn(noise, text)  # 章末推荐区
+                self.assertEqual(text.count("<h1>第一章 开端</h1>"), 1)  # 正文只保留一个标题 h1
                 self.assertTrue(any("toc.ncx" in n for n in names))
                 self.assertTrue(any("nav.xhtml" in n for n in names))
 
@@ -102,6 +120,10 @@ class TestE2E(unittest.TestCase):
             with zipfile.ZipFile(output) as zf:
                 text = zf.read("EPUB/chapter_0001.xhtml").decode("utf-8")
                 self.assertIn("images/img_0001.png", text)
+                self.assertNotIn("作家手册", text)
+                for noise in ("You may also like", "EnglishRecBook", "rec3.png"):
+                    self.assertNotIn(noise, text)  # 推荐书卡与封面不得进入图文版
+                self.assertIn("<h1>Chapter 3 The End</h1>", text)  # 重复标题被删后由生成器补上
                 self.assertTrue(any(n.startswith("EPUB/images/img_0001") for n in zf.namelist()))
 
     def test_cookie_and_user_agent(self) -> None:

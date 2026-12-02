@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from mock_site import MockSite
+from webnovel_epub import __version__
 
 import app as web_app
 
@@ -27,6 +28,10 @@ class TestWebAPI(unittest.TestCase):
     @classmethod
     def tearDownClass(cls) -> None:
         SITE.stop()
+
+    def test_health_version(self) -> None:
+        data = web_app.app.test_client().get("/api/health").get_json()
+        self.assertEqual(data["version"], __version__)
 
     def test_full_flow(self) -> None:
         client = web_app.app.test_client()

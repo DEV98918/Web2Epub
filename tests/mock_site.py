@@ -26,16 +26,26 @@ INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>测试小说 
 
 CH1 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第一章 开端</title></head><body>
 <div id="content">
+  <div class="info-line">作家手册</div>
+  <div class="info-line">&gt; 第一章 开端（1 / 2）</div>
   <h1>第一章 开端</h1>
   <p>这是第一段的正文内容，足够长以通过正文识别阈值。</p>
   <p>这是第二段的正文内容。</p>
   <p>请记住本站域名 www.mock.example.com</p>
+  <div class="rel-shelf">
+    <div class="rel-head"><span>相关小说</span><a href="/all">全部 &gt;</a></div>
+    <ul class="rel-list">
+      <li><a href="/r1"><img src="/rec1.png" alt="推荐书甲">推荐书甲</a></li>
+      <li><a href="/r2"><img src="/rec2.png" alt="推荐书乙">推荐书乙</a></li>
+    </ul>
+  </div>
 </div>
 <div class="nav"><a href="/index.html">返回目录</a> <a href="/ch2.html">下一章</a></div>
 </body></html>"""
 
 CH2 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第2章 发展</title></head><body>
 <div id="content">
+  <div class="info-line">作家手册 &gt; 第2章 发展（2 / 2）</div>
   <h1>第2章 发展</h1>
   <p>发展篇的第一页正文内容，这里有一些文字。</p>
   <a href="/ch2-2.html">下一页</a>
@@ -49,11 +59,28 @@ CH2_2 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第2章 发�
 
 CH3 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Chapter 3 The End</title></head><body>
 <div id="content">
+  <div class="info-line">作家手册 &gt; Chapter 3 The End（1 / 1）</div>
   <h1>Chapter 3 The End</h1>
   <p>The final chapter body text with enough characters to be detected as content.</p>
   <img src="/pic.png" alt="插图">
   <p>图片之后的正文段落。</p>
+  <div class="recs">
+    <h3>You may also like</h3>
+    <ul>
+      <li><a href="/r3"><img src="/rec3.png" alt="EnglishRecBook">EnglishRecBook</a></li>
+      <li><a href="/r4"><img src="/rec4.png" alt="AnotherRecBook">AnotherRecBook</a></li>
+    </ul>
+  </div>
 </div></body></html>"""
+
+ENCODED_INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>编码链接测试</title></head><body>
+<div id="list">
+  <a href="/ch1.html">第1章 甲</a>
+  <a href="/ch2.html">第二卷总结感言&amp;假期</a>
+  <a href="javascript:void(0);" data-enc="L2NoMi0yLmh0bWw=" class="js-protected-btn">第2章 乙</a>
+  <a href="/ch3.html">第3章 丙</a>
+</div>
+</body></html>"""
 
 FILES = {
     "index.html": INDEX.encode("utf-8"),
@@ -61,6 +88,7 @@ FILES = {
     "ch2.html": CH2.encode("utf-8"),
     "ch2-2.html": CH2_2.encode("utf-8"),
     "ch3.html": CH3.encode("utf-8"),
+    "encoded-index.html": ENCODED_INDEX.encode("utf-8"),
     "pic.png": PNG_1X1,
     "robots.txt": b"User-agent: *\nAllow: /\n",
 }

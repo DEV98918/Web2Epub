@@ -6,6 +6,8 @@
 ![Output: EPUB](https://img.shields.io/badge/Output-EPUB-EA4A2C?style=flat-square)
 ![Last commit](https://img.shields.io/github/last-commit/DEV98918/Web2Epub?style=flat-square)
 
+当前版本：**v0.2**（2026-12-02）
+
 一个本地运行的小工具：给它一个小说目录页，它识别章节、让你挑章节并改名，然后生成带目录的 EPUB。
 
 界面流程参考 Chrome 插件 **Web2Ebook**（抓取页面目录 → 预览/删减章节 → 生成带导航的电子书），
@@ -118,6 +120,14 @@ webnovel-epub/
 ├── output/                   生成的 EPUB
 └── tests/                    本地 mock 站 + 端到端测试
 ```
+
+## 版本记录
+
+### v0.2（2026-12-02）
+
+- 正文清洗：剔除重复章节标题、面包屑、分页标记，以及章末「相关小说」推荐位与封面；纯文字与图文模式一致。
+- 目录解析：支持从 `data-*` 属性解出 Base64 编码的真实章节链接；分卷总结等无章号条目不再被误算成章节，按源码顺序排在相邻章之间。
+- 测试：8 项离线用例，CI 在 Python 3.10–3.13 四个版本上运行。
 
 ## License
 
