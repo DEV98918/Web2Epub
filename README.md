@@ -1,6 +1,7 @@
 # 小说网页 → EPUB
 
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=flat-square)
+![Tests](https://github.com/DEV98918/Web2Epub/actions/workflows/tests.yml/badge.svg?branch=main)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)
 ![Output: EPUB](https://img.shields.io/badge/Output-EPUB-EA4A2C?style=flat-square)
 ![Last commit](https://img.shields.io/github/last-commit/DEV98918/Web2Epub?style=flat-square)
@@ -94,6 +95,8 @@ python cli.py --url https://example.com/book/1.html --mode rich --workers 8 --ca
 ```bash
 python -m unittest discover -s tests -v
 ```
+
+推送到 `main` 或提 PR 时，GitHub Actions 会在 Python 3.10–3.13 四个版本上跑同一套测试；顶部徽章显示 `main` 分支最近一次结果。
 
 用本地 mock 小说站覆盖：目录识别（中英标题）、章号解析、多页拼接、广告过滤、
 纯文字/图文两种 EPUB 打包、Cookie/User-Agent 透传、robots 检查，
