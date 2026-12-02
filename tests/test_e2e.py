@@ -12,7 +12,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from bs4 import BeautifulSoup
+
 from mock_site import MockSite
+from webnovel_epub import adapter
 from webnovel_epub.engine import Engine, chapter_number
 from webnovel_epub.fetcher import Fetcher
 
@@ -52,6 +55,20 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(result.author, "测试作者")
         self.assertTrue(result.title)
 
+    def test_next_page_variants(self) -> None:
+        base = "https://example.com/ch/1/"
+        cases = [
+            ('<a href="/ch/1_2/">下一页 &gt;</a>', "https://example.com/ch/1_2/"),
+            ('<button data-href="/ch/1_2/">下一页</button>', "https://example.com/ch/1_2/"),
+            ('<a href="javascript:;" onclick="location.href=\'/ch/1_2/\'">下一页</a>',
+             "https://example.com/ch/1_2/"),
+            ('<a class="next" href="/ch/1/2/">下 一 页</a>', "https://example.com/ch/1/2/"),
+            ('<a class="next" href="/ch/2/">下一章</a>', None),
+        ]
+        for html, expected in cases:
+            soup = BeautifulSoup(html, "html.parser")
+            self.assertEqual(adapter.extract_next_page(soup, base), expected, html)
+
     def test_encoded_toc_link_and_volume_order(self) -> None:
         result = self.engine.parse(SITE.base_url + "/encoded-index.html")
         titles = [c.title for c in result.chapters]
@@ -62,6 +79,33 @@ class TestE2E(unittest.TestCase):
         self.assertEqual(result.chapters[2].urls, [SITE.base_url + "/ch2-2.html"])
         self.assertEqual(titles[3], "第3章 丙")
         self.assertIsNone(result.chapters[1].number)
+
+    def test_ui_chrome_filter(self) -> None:
+        # 每个按钮各占一行的工具面板：整段删掉
+        panel = "作家手册\n首页\n护眼\n关灯\n大\n中\n小\n正文第一段。"
+        cleaned = adapter.clean_content(panel)
+        self.assertEqual(cleaned, "正文第一段。")
+        # 单字命中的正文（"他/大/喊一声"）不能被当成字号按钮
+        self.assertIn("大", adapter.clean_content("他\n大\n喊一声。"))
+        # 图文模式：正文里的 <strong>大</strong> 要保留
+        soup = BeautifulSoup('<div id="content"><p>他<strong>大</strong>喊一声。</p></div>', "html.parser")
+        html, _ = adapter.sanitize_rich(soup.find(id="content"), "https://example.com/ch/1/")
+        self.assertIn("<strong>大</strong>", html)
+        # 图文模式：独立成块的「大」按钮要删掉
+        soup = BeautifulSoup(
+            '<div id="content"><div>护眼</div><div>大</div><p>正文段落。</p></div>', "html.parser")
+        html, _ = adapter.sanitize_rich(soup.find(id="content"), "https://example.com/ch/1/")
+        self.assertNotIn("护眼", html)
+        self.assertNotIn("大", html)
+        self.assertIn("正文段落", html)
+        # 图文模式：站点提示与分页标记也要按文本规则删掉
+        soup = BeautifulSoup(
+            '<div id="content"><div>最新网址：m.example.org</div>'
+            '<p>第1章 开端 (第1/3页)</p><p>真正的正文段落在这里。</p></div>', "html.parser")
+        html, _ = adapter.sanitize_rich(soup.find(id="content"), "https://example.com/ch/1/")
+        self.assertNotIn("最新网址", html)
+        self.assertNotIn("第1/3页", html)
+        self.assertIn("真正的正文段落在这里", html)
 
     def test_build_plain_epub(self) -> None:
         parsed = self.engine.parse(SITE.base_url + "/index.html")
@@ -93,6 +137,10 @@ class TestE2E(unittest.TestCase):
                 self.assertNotIn("作家手册", text)  # 面包屑
                 self.assertNotIn("（1 / 2）", text)  # 分页标记
                 self.assertNotIn("（2 / 2）", text)
+                self.assertNotIn("本章未完", text)  # 翻页提示不进正文
+                for noise in ("护眼", "关灯", "首页", "进入书架", "作家手册", "日志"):
+                    self.assertNotIn(noise, text)  # 阅读器工具栏按钮
+                self.assertIn("他大喊一声", text)  # 行内 <strong> 不能把正文断成三行
                 for noise in ("相关小说", "推荐书甲", "推荐书乙", "You may also like", "EnglishRecBook"):
                     self.assertNotIn(noise, text)  # 章末推荐区
                 self.assertEqual(text.count("<h1>第一章 开端</h1>"), 1)  # 正文只保留一个标题 h1
@@ -121,6 +169,8 @@ class TestE2E(unittest.TestCase):
                 text = zf.read("EPUB/chapter_0001.xhtml").decode("utf-8")
                 self.assertIn("images/img_0001.png", text)
                 self.assertNotIn("作家手册", text)
+                for noise in ("护眼", "关灯", "<span>大</span>"):
+                    self.assertNotIn(noise, text)  # 图文模式工具栏按钮也要删掉
                 for noise in ("You may also like", "EnglishRecBook", "rec3.png"):
                     self.assertNotIn(noise, text)  # 推荐书卡与封面不得进入图文版
                 self.assertIn("<h1>Chapter 3 The End</h1>", text)  # 重复标题被删后由生成器补上

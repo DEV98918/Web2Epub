@@ -26,11 +26,13 @@ INDEX = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>测试小说 
 
 CH1 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第一章 开端</title></head><body>
 <div id="content">
+  <div class="toolbar"><a href="javascript:;">护眼</a> <a href="javascript:;">关灯</a> <span>大</span> <span>中</span> <span>小</span></div>
   <div class="info-line">作家手册</div>
   <div class="info-line">&gt; 第一章 开端（1 / 2）</div>
   <h1>第一章 开端</h1>
   <p>这是第一段的正文内容，足够长以通过正文识别阈值。</p>
   <p>这是第二段的正文内容。</p>
+  <p>他<strong>大</strong>喊一声，声音在走廊里回荡了很久。</p>
   <p>请记住本站域名 www.mock.example.com</p>
   <div class="rel-shelf">
     <div class="rel-head"><span>相关小说</span><a href="/all">全部 &gt;</a></div>
@@ -45,10 +47,20 @@ CH1 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第一章 开�
 
 CH2 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第2章 发展</title></head><body>
 <div id="content">
+  <div class="panel">
+    <div>作家手册</div>
+    <div>首页</div>
+    <div>护眼</div>
+    <div>关灯</div>
+    <div>大</div>
+    <div>中</div>
+    <div>小</div>
+  </div>
   <div class="info-line">作家手册 &gt; 第2章 发展（2 / 2）</div>
   <h1>第2章 发展</h1>
   <p>发展篇的第一页正文内容，这里有一些文字。</p>
-  <a href="/ch2-2.html">下一页</a>
+  <p>（本章未完，请点击下一页继续阅读）</p>
+  <a href="/ch2-2.html">下一页 &gt;</a>
 </div></body></html>"""
 
 CH2_2 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第2章 发展</title></head><body>
@@ -59,6 +71,7 @@ CH2_2 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>第2章 发�
 
 CH3 = """<!DOCTYPE html><html><head><meta charset="utf-8"><title>Chapter 3 The End</title></head><body>
 <div id="content">
+  <div class="toolbar"><a href="javascript:;">护眼</a> <a href="javascript:;">关灯</a> <span>大</span> <span>中</span> <span>小</span></div>
   <div class="info-line">作家手册 &gt; Chapter 3 The End（1 / 1）</div>
   <h1>Chapter 3 The End</h1>
   <p>The final chapter body text with enough characters to be detected as content.</p>

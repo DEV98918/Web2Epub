@@ -76,13 +76,16 @@ DROP_SELECTORS = (
     ".cookie-banner", ".newsletter", ".modal", ".popup",
     "[class*='bread']", "[class*='crumb']", "[id*='bread']", "[id*='crumb']",
     ".location", ".position", ".current-position", ".path-nav",
+    ".read-tool", ".readtool", ".reading-toolbar", ".reader-toolbar",
+    ".read-tools", ".reader-tools", ".font-size", ".fontsize", ".font-bar",
+    ".chapter-nav", ".chapter-tools", ".page-tools", ".reader-bar",
 )
 
 # 面包屑 / 分页标记 / 重复章节标题：常与正文同处一个容器，需按文本特征清除
 BREADCRUMB_RE = re.compile(r"^[^>›»≫，。！？；：\n]{1,20}\s*[>›»≫]\s*[^>›»≫\n]{1,80}$")
 PAGE_MARKER_RE = re.compile(
     r"^[>›»≫]?\s*(?:第\s*[0-9零〇一二两三四五六七八九十百千万]+\s*[章节回卷部篇]?)?"
-    r"[^，。！？；：\n]{0,40}[（(]\s*\d+\s*/\s*\d+\s*[)）]\s*$"
+    r"[^，。！？；：\n]{0,40}[（(]\s*\d+\s*/\s*\d+\s*(?:页|頁)?\s*[)）]\s*$"
 )
 SENTENCE_END_RE = re.compile(r"[。！？，；：]")
 
@@ -112,10 +115,31 @@ AD_KEYWORDS = (
     "加入书签", "推荐本书", "投推荐票", "笔趣", "书海阁", "八一中文",
     "新笔趣", "顶点小说", "本站网址", "永久免费", "无弹窗", "全文阅读",
     "本站域名", "最新章节", "书友群", "公众号", "二维码", "扫码",
+    "最新网址", "最新地址", "本章未完", "本章未完结",
+)
+
+CONTINUE_READING_RE = re.compile(
+    r"(?:本章|本章节|本页).{0,6}(?:未完|未完结|还没完).{0,20}"
+    r"(?:下一页|下一頁|下页|继续阅读|继续閱讀|点击|點擊)"
+    r"|(?:点击|點擊|请点|請點).{0,8}(?:下一页|下一頁|下页).{0,8}(?:继续|繼續)",
 )
 
 NAV_WORDS = frozenset(
     "上一章 下一章 上一页 下一页 返回目录 目录 加入书签 章节目录 推荐本书".split()
+)
+
+# 阅读器工具栏：护眼/关灯/字号/书架这一类按钮，既不是导航也不是正文，
+# 但常和正文同处一个容器，且往往各自独占一行。
+UI_CHROME_WORDS = frozenset(
+    """
+    护眼 关灯 开灯 首页 书架 加入书架 进入书架 移除书架 我的书架 全部书架
+    大 中 小 特大 超大 字体 字号 字体大小 背景 背景色 主题 换源 换源阅读
+    目录 章节目录 返回目录 返回书页 返回列表 上一章 下一章 上一页 下一页
+    日间 夜间 日间模式 夜间模式 护眼模式 阅读设置 阅读模式 设置 全屏 退出全屏
+    报错 章节报错 内容报错 举报 投推荐票 推荐本书 加入书签 书签 书架列表
+    作家手册 作者手册 作品目录 最新章节 开始阅读 继续阅读 从头阅读
+    首页 目录页 详情 书籍详情 作品详情 打赏 月票 推荐票 评论 章评
+    """.split()
 )
 
 URL_LINE_RE = re.compile(
@@ -155,17 +179,32 @@ def normalize_text(raw: str) -> str:
 
 
 def block_text(node: Tag) -> str:
+    """按块级元素分行；行内标签（strong/em/span）不制造换行。
+
+    旧实现按「文本节点的父标签是否为块级」判断，结果 <p>他<strong>大</strong>喊</p>
+    会被拆成三行，读起来像断句错误的诗。
+    """
     parts: list[str] = []
-    for text in node.strings:
-        if isinstance(text, Comment):
-            continue
-        parent_name = text.parent.name if text.parent else ""
-        if parent_name == "br":
-            parts.append("\n")
-        elif parent_name in BLOCK_TAGS:
-            parts.append("\n" + str(text) + "\n")
-        else:
-            parts.append(str(text))
+
+    def walk(element: Tag) -> None:
+        for child in element.children:
+            if isinstance(child, Comment):
+                continue
+            if isinstance(child, NavigableString):
+                parts.append(str(child))
+                continue
+            if not isinstance(child, Tag):
+                continue
+            if child.name == "br":
+                parts.append("\n")
+            elif child.name in BLOCK_TAGS:
+                parts.append("\n")
+                walk(child)
+                parts.append("\n")
+            else:
+                walk(child)
+
+    walk(node)
     return "".join(parts)
 
 
@@ -191,6 +230,8 @@ def is_non_body_line(line: str) -> bool:
     """判断是否为面包屑、分页标记、重复章节标题等非正文行。"""
     if is_ad_line(line):
         return True
+    if CONTINUE_READING_RE.search(line):
+        return True
     if BREADCRUMB_RE.match(line) or PAGE_MARKER_RE.match(line):
         return True
     if line[0] in ">›»≫" and len(line) <= 120:
@@ -204,6 +245,45 @@ def is_non_body_line(line: str) -> bool:
 def is_related_heading(text: str) -> bool:
     """是否为推荐区标题（相关小说 / 猜你喜欢 / You may also like 等）。"""
     return bool(text and len(text.strip()) <= 40 and RELATED_HEADING_RE.match(text.strip()))
+
+
+def is_ui_chrome_line(line: str) -> bool:
+    """是否为阅读器工具栏的一行（护眼 / 关灯 / 大 中 小 / 进入书架 …）。"""
+    text = line.strip()
+    if not text or len(text) > 30:
+        return False
+    if text in UI_CHROME_WORDS:
+        return True
+    # 「护眼|关灯|大|中|小」这种用分隔符连成一行的工具栏
+    parts = [p for p in NAV_SPLIT_RE.split(text) if p]
+    return len(parts) >= 2 and all(p in UI_CHROME_WORDS for p in parts)
+
+
+def drop_ui_chrome_runs(lines: list[str]) -> list[str]:
+    """删除成组出现的工具栏行，保留单字正文。
+
+    工具栏按钮在纯文字模式下会被压成连续多行（护眼 / 关灯 / 大 / 中 / 小），
+    单看每一行都和正文无异；连续两行以上同时命中才判定为工具栏整段删除。
+    单独一行只删长度 >= 2 的明确词，像「大」「中」「小」这种单字宁可不删。
+    """
+    if not lines:
+        return lines
+    flags = [is_ui_chrome_line(line) for line in lines]
+    keep = [True] * len(lines)
+    index = 0
+    while index < len(lines):
+        if not flags[index]:
+            index += 1
+            continue
+        end = index
+        while end < len(lines) and flags[end]:
+            end += 1
+        run = end - index
+        if run >= 2 or len(lines[index].strip()) >= 2:
+            for pos in range(index, end):
+                keep[pos] = False
+        index = end
+    return [line for line, ok in zip(lines, keep) if ok]
 
 
 def strip_related_sections(container: Tag) -> None:
@@ -245,6 +325,28 @@ def strip_related_sections(container: Tag) -> None:
         tag.decompose()
 
 
+def strip_ui_chrome_nodes(container: Tag) -> None:
+    """删除容器内的阅读器工具栏节点（护眼 / 关灯 / 字号 / 书架 / 翻页按钮）。
+
+    这些按钮常和正文同容器，只是普通 div/span/a，没有统一类名。
+    单字按钮（大 / 中 / 小）要额外确认它独占一个块，否则会误删
+    正文里被标签包起来的单字，比如「他<strong>大</strong>喊一声」。
+    """
+    for tag in list(container.find_all(
+            ("a", "span", "li", "em", "i", "b", "strong", "div", "p", "dt", "dd", "td"))):
+        if tag.find("img"):
+            continue
+        text = tag.get_text(" ", strip=True)
+        if not text or not is_ui_chrome_line(text):
+            continue
+        if len(text) == 1:
+            block = tag if tag.name in ("div", "p", "li", "td", "section", "dd", "dt") \
+                else tag.find_parent(("p", "div", "li", "td", "section"))
+            if block is None or block.get_text(" ", strip=True) != text:
+                continue  # 只是正文里的单个字，不是按钮
+        tag.decompose()
+
+
 def clean_content(raw_text: str) -> str:
     text = normalize_text(raw_text)
     text = re.sub(r"function\s+\w+\s*\([^)]*\)\s*\{[^{}]*\}\s*", "\n", text)
@@ -260,15 +362,16 @@ def clean_content(raw_text: str) -> str:
             # 推荐区在章末，标题之后全是书卡，直接截断
             break
         if is_non_body_line(line):
-            # 面包屑前常有一行孤立的站点栏目名（如「作家手册」），一并丢掉
-            if (lines and len(lines) <= 6 and len(lines[-1]) <= 20
+            # 面包屑前常有一行孤立的站点栏目名（如「作家手册」），一并丢掉。
+            # 只对很短的标签行生效，避免误伤刚开头的一两句正文。
+            if (lines and len(lines) <= 6 and len(lines[-1]) <= 8
                     and not SENTENCE_END_RE.search(lines[-1])):
                 lines.pop()
             continue
         line = INLINE_URL_RE.sub("", line).strip()
         if line:
             lines.append(line)
-    return "\n".join(lines)
+    return "\n".join(drop_ui_chrome_runs(lines))
 
 
 def strip_boilerplate(container: Tag) -> None:
@@ -478,16 +581,15 @@ def sanitize_rich(node: Tag, page_url: str) -> tuple[str, list[str]]:
         for tag in clone.select(selector):
             tag.decompose()
     strip_related_sections(clone)
+    strip_ui_chrome_nodes(clone)
 
-    # 面包屑 / 分页标记 / 重复章节标题常与正文同容器，按文本特征就地删除
+    # 面包屑 / 分页标记 / 重复章节标题 / 站点提示，常与正文同容器，按文本特征就地删除。
+    # 这里复用纯文字模式的判定，否则图文版会把「最新网址：…」「(第1/3页)」原样带进 EPUB。
     for tag in list(clone.find_all(("p", "div", "h1", "h2", "h3", "li", "blockquote", "span"))):
         text = tag.get_text(" ", strip=True)
         if not text or len(text) > 120 or tag.find("img"):
             continue
-        if text.startswith((">", "›", "»")) or BREADCRUMB_RE.match(text) or PAGE_MARKER_RE.match(text):
-            tag.decompose()
-        elif (tag.name in ("h1", "h2") and len(text) <= 60
-              and CHAPTER_TITLE_RE.match(text) and not SENTENCE_END_RE.search(text)):
+        if is_non_body_line(text) or text.startswith((">", "›", "»")):
             tag.decompose()
 
     # 去掉导航性质的链接，保留文字
@@ -539,16 +641,63 @@ def extract_rich(soup: BeautifulSoup, page_url: str) -> tuple[str, list[str]]:
     return sanitize_rich(node, page_url)
 
 
+def _compact_nav_text(text: str) -> str:
+    return re.sub(r"[\s>›»≫→…·\.\|:：\-—_]+", "", text or "").lower()
+
+
+def _is_next_page_text(text: str) -> bool:
+    compact = _compact_nav_text(text)
+    if not compact or len(compact) > 12:
+        return False
+    if compact in {"下一页", "下一頁", "下页", "下頁", "后一页", "后頁", "next", "nextpage"}:
+        return True
+    return compact.startswith("下一页") or compact.startswith("下一頁")
+
+
+def _element_url(tag: Tag) -> str | None:
+    for attr in ("href", "data-href", "data-url", "data-next", "data-src"):
+        value = tag.get(attr)
+        if not isinstance(value, str):
+            continue
+        value = value.strip()
+        if not value:
+            continue
+        lowered = value.lower()
+        if lowered.startswith(("javascript:", "#", "void", "mailto:", "tel:")):
+            continue
+        return value
+    onclick = tag.get("onclick")
+    if isinstance(onclick, str):
+        match = re.search(r"""['"]([^'"]+)['"]""", onclick)
+        if match and re.match(r"^(?:https?://|/|\./|\.\./)", match.group(1)):
+            return match.group(1)
+    return _encoded_link(tag)
+
+
 def extract_next_page(soup: BeautifulSoup, page_url: str) -> str | None:
-    for a in soup.find_all("a", href=True):
-        text = a.get_text(strip=True)
-        rel = " ".join(a.get("rel") or []).lower()
-        classes = " ".join(a.get("class") or [])
-        if text in NEXT_PAGE_WORDS or rel == "next" or "next" in [c.lower() for c in classes]:
-            candidate = urljoin(page_url, a["href"].strip())
-            if candidate != page_url:
-                return candidate
-    return None
+    """找章节的「下一页」：兼容箭头文字、button、data-* 与 onclick 跳转。"""
+    candidates: list[tuple[int, str]] = []
+    for tag in soup.find_all(("a", "button", "div", "span", "li", "link")):
+        text = tag.get_text(" ", strip=True) if tag.name != "link" else ""
+        label = " ".join(filter(None, [text, tag.get("title"), tag.get("aria-label")]))
+        rel = " ".join(tag.get("rel") or []).lower()
+        ident = " ".join([*(tag.get("class") or []), tag.get("id") or ""]).lower()
+        matched_text = _is_next_page_text(label)
+        matched_attr = rel == "next" or "next" in ident.split() or "next" in ident
+        if not matched_text and not matched_attr:
+            continue
+        # 图标按钮没有文字时只能靠 class，但「下一章」绝不能当成分页
+        if not matched_text and ("章" in text or "回" in text or "chapter" in ident or "prev" in ident):
+            continue
+        raw = _element_url(tag)
+        if not raw:
+            continue
+        candidate = urljoin(page_url, raw)
+        if candidate == page_url:
+            continue
+        candidates.append((0 if matched_text else 1, candidate))
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0][1] if candidates else None
 
 
 # ---------------------------------------------------------------------------
