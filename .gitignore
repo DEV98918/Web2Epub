@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.page_cache/
+output/
+tests/_mock_root/
+*.epub
+.venv/
+venv/
+env/
+.DS_Store

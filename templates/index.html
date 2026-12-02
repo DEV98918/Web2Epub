@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>小说网页 → EPUB</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>小说网页 <span class="arrow">→</span> EPUB</h1>
+      <p class="sub">本地抓取 · 章节可选可改名 · 生成带目录的电子书</p>
+    </div>
+    <div class="badge">100% 本地处理</div>
+  </header>
+
+  <section class="card">
+    <div class="step"><span>1</span><h2>目录页地址</h2></div>
+    <p class="hint">粘贴小说目录页（包含「第X章 / Chapter N」章节链接的页面）。</p>
+    <div class="row">
+      <input id="url" type="url" placeholder="https://example.com/book/123.html" autocomplete="off" spellcheck="false">
+      <button id="parseBtn" class="primary">解析目录</button>
+    </div>
+    <div class="options">
+      <label><input type="checkbox" id="allPages"> 抓取目录全部分页</label>
+      <label><input type="checkbox" id="obeyRobots" checked> 遵守 robots.txt</label>
+      <label><input type="checkbox" id="cache"> 启用页面缓存</label>
+      <label>请求间隔 <input type="number" id="delay" value="0.5" min="0" max="10" step="0.1"> 秒</label>
+    </div>
+    <details class="advanced">
+      <summary>高级选项（站点要求人机验证时）</summary>
+      <p class="hint">先在浏览器里打开该站点并完成验证，然后从浏览器复制该站点的 Cookie 与 User-Agent 填到这里。Cookie 与 User-Agent 必须来自同一个浏览器；仅使用你自己的会话凭据。</p>
+      <label>User-Agent <input id="userAgent" type="text" placeholder="留空则使用默认" spellcheck="false"></label>
+      <label>Cookie <textarea id="cookie" rows="3" placeholder="cf_clearance=...; _cf_bm=..." spellcheck="false"></textarea></label>
+    </details>
+    <div id="parseMsg" class="msg"></div>
+  </section>
+
+  <section class="card" id="chapterCard">
+    <div class="step"><span>2</span><h2>挑选章节</h2><span id="chapterCount" class="count"></span></div>
+    <div id="chapterToolbar" class="toolbar hidden">
+      <button data-act="all">全选</button>
+      <button data-act="none">全不选</button>
+      <button data-act="invert">反选</button>
+      <span class="sep"></span>
+      <label>序号 <input type="number" id="rangeFrom" min="1" value="1"> — <input type="number" id="rangeTo" min="1" value="20"></label>
+      <button data-act="range">选取区间</button>
+      <input id="search" type="search" placeholder="搜索章节标题…" class="search">
+    </div>
+    <div id="chapterList" class="chapter-list"></div>
+  </section>
+
+  <section class="card">
+    <div class="step"><span>3</span><h2>书籍信息与生成</h2></div>
+    <div class="row two">
+      <label>书名 <input id="bookTitle" type="text" placeholder="留空则使用网页标题"></label>
+      <label>作者 <input id="bookAuthor" type="text" placeholder="可留空"></label>
+    </div>
+    <div class="options">
+      <label><input type="radio" name="mode" value="plain" checked> 纯净文字（轻量，推荐小说）</label>
+      <label><input type="radio" name="mode" value="rich"> 保留格式与图片</label>
+      <label>并发 <input type="number" id="workers" value="4" min="1" max="16"> 线程</label>
+    </div>
+    <button id="buildBtn" class="primary wide" disabled>生成 EPUB</button>
+  </section>
+
+  <section class="card" id="progressCard">
+    <div class="step"><span>4</span><h2>生成进度</h2></div>
+    <div class="progress-wrap">
+      <div class="progress-bar"><div id="progressFill"></div></div>
+      <span id="progressText">等待开始</span>
+    </div>
+    <pre id="log" class="log"></pre>
+    <div id="result" class="result hidden"></div>
+  </section>
+
+  <footer>
+    <p>仅抓取公开可访问内容。不登录、不过验证码、不绕过付费墙。请尊重版权与站点条款，仅作个人离线阅读。</p>
+  </footer>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
